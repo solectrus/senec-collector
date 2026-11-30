@@ -64,7 +64,7 @@ GEM
       ast (~> 2.4.1)
       racc
     prism (2.1.0)
-    public_suffix (7.0.5)
+    public_suffix (7.1.0)
     racc (1.8.1)
     rack (3.2.9)
     rainbow (3.1.1)

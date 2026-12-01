@@ -129,5 +129,52 @@ describe LocalAdapter do
         expect(solectrus_record.to_hash.keys).to include(:inverter_power, :measure_time, :current_state)
       end
     end
+
+    it 'contains voltage and frequency of the grid meter' do
+      expect(solectrus_record.to_hash).to include(
+        grid_voltage_l1: 235.8, grid_voltage_l2: 236.1, grid_voltage_l3: 235.9, grid_frequency: 50.08,
+      )
+    end
+
+    it 'asks SENEC for the grid meter' do
+      allow(Senec::Local::Request).to receive(:new).and_call_original
+
+      solectrus_record
+
+      expect(Senec::Local::Request).to have_received(:new)
+        .with(hash_including(body: LocalAdapter::GRID_VOLTAGE_REQUEST))
+    end
+
+    context 'when the grid meter is not readable' do
+      before do
+        allow_any_instance_of(Senec::Local::Request).to receive(:grid_voltage) # rubocop:disable RSpec/AnyInstance
+          .and_raise(Senec::Local::Error, 'Value missing for PM1OBJ1.U_AC')
+      end
+
+      it 'still returns the other fields' do
+        expect(solectrus_record.to_hash).to include(:inverter_power)
+        expect(solectrus_record.to_hash).not_to include(:grid_voltage_l1)
+      end
+
+      it 'logs the error once' do
+        2.times { adapter.solectrus_record }
+
+        expect(logger.error_messages.grep(/Grid meter not readable/).size).to eq(1)
+      end
+    end
+
+    context 'when all fields of the grid meter are ignored' do
+      let(:config) do
+        Config.from_env(senec_adapter: :local, senec_ignore: LocalAdapter::GRID_FIELDS.join(','))
+      end
+
+      it 'does not ask SENEC for the grid meter' do
+        allow(Senec::Local::Request).to receive(:new).and_call_original
+
+        solectrus_record
+
+        expect(Senec::Local::Request).to have_received(:new).with(hash_including(body: Senec::Local::BASIC_REQUEST))
+      end
+    end
   end
 end

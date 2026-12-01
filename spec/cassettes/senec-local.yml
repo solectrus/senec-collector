@@ -2,6 +2,38 @@
 http_interactions:
 - request:
     method: get
+    uri: http://<INFLUX_HOST>:8086/ping
+    body:
+      encoding: US-ASCII
+      string: ''
+    headers:
+      Accept-Encoding:
+      - gzip;q=1.0,deflate;q=0.6,identity;q=0.3
+      Accept:
+      - application/json
+      User-Agent:
+      - influxdb-client-ruby/3.2.0
+      Authorization:
+      - Token <INFLUX_TOKEN>
+  response:
+    status:
+      code: 204
+      message: No Content
+    headers:
+      Vary:
+      - Accept-Encoding
+      X-Influxdb-Build:
+      - OSS
+      X-Influxdb-Version:
+      - v2.8.0
+      Date:
+      - Fri, 27 Feb 2026 04:48:56 GMT
+    body:
+      encoding: UTF-8
+      string: ''
+  recorded_at: Fri, 27 Feb 2026 04:48:56 GMT
+- request:
+    method: get
     uri: https://<SENEC_HOST>/js/DE-de.js
     body:
       encoding: US-ASCII
@@ -10,7 +42,7 @@ http_interactions:
       Connection:
       - keep-alive
       User-Agent:
-      - Faraday v2.14.1
+      - Faraday v2.15.1
   response:
     status:
       code: 200
@@ -19,7 +51,7 @@ http_interactions:
       server:
       - nginx/1.17.7
       date:
-      - Fri, 27 Feb 2026 04:48:53 GMT
+      - Tue, 01 Dec 2026 11:50:46 GMT
       content-type:
       - application/javascript; charset=utf-8
       content-length:
@@ -105,7 +137,7 @@ http_interactions:
             "WIZARD_CHECK_GRID_CONNECTION": "Bitte Art des Netzanschlusses wählen!",
             "WIZARD_CHECK_ENFLURI": "Es muss eine Leistungsmesser-Konfiguration ausgewählt werden!",
             "WIZARD_CHECK_TIMEZONE": "Es muss eine Zeitzone ausgewählt werden.",
-            "WIZARD_CHECK_NMI": "Sie haben noch keine gültige National Meter ID (NMI) angegeben.\nWollen Sie ohne NMI weitermachen und diese später im mein-senec eingeben?",
+            "WIZARD_CHECK_NMI": "Sie haben noch keine gültige National Meter ID (NMI) angegeben.\nWollen Sie ohne NMI weitermachen und diese später im mein-<SENEC_HOST> eingeben?",
             "WIZARD_CHECK_POS_DECIMAL": "Es muss eine positive Ganzzahl angegeben werden.",
             "WIZARD_CHECK_RS485": "Adressen müssen verschieden sein.",
             "WIZARD_CHECK_SERIAL": "Seriennummer ungültig von Wallbox ",
@@ -638,7 +670,7 @@ http_interactions:
             "idHideButton": "verbergen",
             "lLicense": "DRITTLIZENZEN",
             "lTempSensorWarning": "Die Mindesttemperaturregelung funktioniert nur mit Temperatursensoren. Wenn keine konfiguriert sind, wird der Heizstab nicht eingeschaltet.",
-            "lWbProhibited": "Wallbox wurde über mein-senec.de gesperrt.",
+            "lWbProhibited": "Wallbox wurde über mein-<SENEC_HOST>.de gesperrt.",
             "lStartFanTest": "Lüftertest starten",
             "lConfirmFanTest": "Lüftertest quittieren",
             "lRotateTrigger": "Logfile rotieren",
@@ -1144,18 +1176,18 @@ http_interactions:
             2: "NMC",
             3: "NCA-B"
         };
-  recorded_at: Fri, 27 Feb 2026 04:48:54 GMT
+  recorded_at: Tue, 01 Dec 2026 11:50:47 GMT
 - request:
     method: post
     uri: https://<SENEC_HOST>/lala.cgi
     body:
       encoding: UTF-8
-      string: '{"ENERGY":{"STAT_STATE":"","GUI_BAT_DATA_CURRENT":"","GUI_BAT_DATA_FUEL_CHARGE":"","GUI_BAT_DATA_POWER":"","GUI_BAT_DATA_VOLTAGE":"","GUI_GRID_POW":"","GUI_HOUSE_POW":"","GUI_INVERTER_POWER":"","STAT_HOURS_OF_OPERATION":""},"WIZARD":{"APPLICATION_VERSION":""},"RTC":{"UTC_OFFSET":"","WEB_TIME":""},"PV1":{"MPP_POWER":"","POWER_RATIO":""},"TEMPMEASURE":{"CASE_TEMP":""},"WALLBOX":{"APPARENT_CHARGING_POWER":"","EV_CONNECTED":""}}'
+      string: '{"ENERGY":{"STAT_STATE":"","GUI_BAT_DATA_CURRENT":"","GUI_BAT_DATA_FUEL_CHARGE":"","GUI_BAT_DATA_POWER":"","GUI_BAT_DATA_VOLTAGE":"","GUI_GRID_POW":"","GUI_HOUSE_POW":"","GUI_INVERTER_POWER":"","STAT_HOURS_OF_OPERATION":""},"WIZARD":{"APPLICATION_VERSION":""},"RTC":{"UTC_OFFSET":"","WEB_TIME":""},"PV1":{"MPP_POWER":"","POWER_RATIO":""},"TEMPMEASURE":{"CASE_TEMP":""},"WALLBOX":{"APPARENT_CHARGING_POWER":"","EV_CONNECTED":""},"PM1OBJ1":{"FREQ":"","U_AC":""}}'
     headers:
       Connection:
       - keep-alive
       User-Agent:
-      - Faraday v2.14.1
+      - Faraday v2.15.1
       Content-Type:
       - application/x-www-form-urlencoded; charset=UTF-8
       Accept:
@@ -1168,7 +1200,7 @@ http_interactions:
       server:
       - nginx/1.17.7
       date:
-      - Fri, 27 Feb 2026 04:48:54 GMT
+      - Tue, 01 Dec 2026 11:50:47 GMT
       content-type:
       - application/json; charset=utf-8
       transfer-encoding:
@@ -1177,38 +1209,6 @@ http_interactions:
       - keep-alive
     body:
       encoding: UTF-8
-      string: '{"ENERGY":{"STAT_STATE":"u8_46","GUI_BAT_DATA_CURRENT":"fl_00000000","GUI_BAT_DATA_FUEL_CHARGE":"fl_00000000","GUI_BAT_DATA_POWER":"fl_00000000","GUI_BAT_DATA_VOLTAGE":"fl_00000000","GUI_GRID_POW":"fl_43A08CCD","GUI_HOUSE_POW":"fl_43A08CCD","GUI_INVERTER_POWER":"fl_80000000","STAT_HOURS_OF_OPERATION":"u3_0000B42F"},"WIZARD":{"APPLICATION_VERSION":"st_0826"},"RTC":{"UTC_OFFSET":"i3_0000003C","WEB_TIME":"u3_69A13045"},"PV1":{"MPP_POWER":["fl_00000000","fl_00000000","fl_00000000"],"POWER_RATIO":"fl_42C80000"},"TEMPMEASURE":{"CASE_TEMP":"fl_41C2ED9A"},"WALLBOX":{"APPARENT_CHARGING_POWER":["fl_00000000","fl_00000000","fl_00000000","fl_00000000"],"EV_CONNECTED":["u8_00","u8_00","u8_00","u8_00"]}}'
-  recorded_at: Fri, 27 Feb 2026 04:48:54 GMT
-- request:
-    method: get
-    uri: http://<INFLUX_HOST>:8086/ping
-    body:
-      encoding: US-ASCII
-      string: ''
-    headers:
-      Accept-Encoding:
-      - gzip;q=1.0,deflate;q=0.6,identity;q=0.3
-      Accept:
-      - application/json
-      User-Agent:
-      - influxdb-client-ruby/3.2.0
-      Authorization:
-      - Token <INFLUX_TOKEN>
-  response:
-    status:
-      code: 204
-      message: No Content
-    headers:
-      Vary:
-      - Accept-Encoding
-      X-Influxdb-Build:
-      - OSS
-      X-Influxdb-Version:
-      - v2.8.0
-      Date:
-      - Fri, 27 Feb 2026 04:48:56 GMT
-    body:
-      encoding: UTF-8
-      string: ''
-  recorded_at: Fri, 27 Feb 2026 04:48:56 GMT
-recorded_with: VCR 6.4.0
+      string: '{"ENERGY":{"STAT_STATE":"u8_46","GUI_BAT_DATA_CURRENT":"fl_00000000","GUI_BAT_DATA_FUEL_CHARGE":"fl_00000000","GUI_BAT_DATA_POWER":"fl_00000000","GUI_BAT_DATA_VOLTAGE":"fl_00000000","GUI_GRID_POW":"fl_C3CA8000","GUI_HOUSE_POW":"fl_4475E97A","GUI_INVERTER_POWER":"fl_44AD94BD","STAT_HOURS_OF_OPERATION":"u3_0000CE48"},"WIZARD":{"APPLICATION_VERSION":"st_0826"},"RTC":{"UTC_OFFSET":"i3_0000003C","WEB_TIME":"u3_6B0EC2A8"},"PV1":{"MPP_POWER":["fl_442BF884","fl_00000000","fl_442F30F6"],"POWER_RATIO":"fl_42C80000"},"TEMPMEASURE":{"CASE_TEMP":"fl_420813DA"},"WALLBOX":{"APPARENT_CHARGING_POWER":["fl_00000000","fl_00000000","fl_00000000","fl_00000000"],"EV_CONNECTED":["u8_00","u8_00","u8_00","u8_00"]},"PM1OBJ1":{"FREQ":"fl_424851EB","U_AC":["fl_436BCCCD","fl_436C199A","fl_436BE667"]}}'
+  recorded_at: Tue, 01 Dec 2026 11:50:47 GMT
+recorded_with: VCR 6.4.1

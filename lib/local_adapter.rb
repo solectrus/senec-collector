@@ -4,6 +4,18 @@ require 'forwardable'
 class LocalAdapter
   extend Forwardable
 
+  GRID_FIELDS = %i[
+    grid_voltage_l1
+    grid_voltage_l2
+    grid_voltage_l3
+    grid_frequency
+  ].freeze
+
+  # The basic request plus voltage and frequency of the grid meter. Unlike
+  # Senec::Local::GRID_METER_REQUEST, it does not ask for the current (I_AC),
+  # because the collector does not write it.
+  GRID_VOLTAGE_REQUEST = Senec::Local::BASIC_REQUEST.merge(PM1OBJ1: { FREQ: '', U_AC: '' }).freeze
+
   def_delegators :config, :logger
 
   def initialize(config:)
@@ -117,11 +129,46 @@ class LocalAdapter
       current_state_ok:,
       application_version:,
       response_duration:,
+      **grid_fields,
     }
   end
 
   def data
-    @data ||= Senec::Local::Request.new connection:, state_names:
+    @data ||= Senec::Local::Request.new(connection:, state_names:, body: request_body)
+  end
+
+  def request_body
+    grid_meter? ? GRID_VOLTAGE_REQUEST : Senec::Local::BASIC_REQUEST
+  end
+
+  # The grid meter adds 2 variables to each request. If all its fields are
+  # ignored, the request does not ask for it.
+  def grid_meter?
+    !GRID_FIELDS.all? { config.excludes?(it) }
+  end
+
+  # A device without a readable grid meter (for example older firmware)
+  # still delivers all other fields
+  def grid_fields
+    return {} unless grid_meter?
+
+    read_grid_fields.tap { @grid_error_logged = false }
+  rescue Senec::Local::Error => e
+    # Log once per failure series only, because this runs every few seconds
+    logger.error "Grid meter not readable: #{e.message}" unless @grid_error_logged
+    @grid_error_logged = true
+    {}
+  end
+
+  def read_grid_fields
+    voltages = data.grid_voltage
+
+    {
+      grid_voltage_l1: voltages[0],
+      grid_voltage_l2: voltages[1],
+      grid_voltage_l3: voltages[2],
+      grid_frequency: data.grid_frequency,
+    }.compact
   end
 
   def success_message(record)

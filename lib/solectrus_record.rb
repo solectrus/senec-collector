@@ -37,6 +37,10 @@ class SolectrusRecord
     current_state_ok
     application_version
     response_duration
+    grid_voltage_l1
+    grid_voltage_l2
+    grid_voltage_l3
+    grid_frequency
   ].freeze
 
   KEYS.each do |method|

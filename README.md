@@ -40,6 +40,15 @@ Tested on:
 
 The Docker image support multiple platforms: `linux/amd64`, `linux/arm64`, `linux/arm/v7`
 
+## Grid meter
+
+With the local adapter (`SENEC_ADAPTER=local`), the collector also reads the grid meter of the SENEC device. The grid meter measures at the connection of the house to the power grid. The collector writes these fields to InfluxDB:
+
+- `grid_voltage_l1`, `grid_voltage_l2`, `grid_voltage_l3`: The voltage per phase in V. A phase that the meter does not measure has 0 V.
+- `grid_frequency`: The frequency of the power grid in Hz
+
+The SENEC cloud does not give these values. If you do not want them, add the four fields to `SENEC_IGNORE`. If all four are ignored, the collector does not ask the SENEC device for the grid meter.
+
 ## License
 
 Copyright (c) 2020-2026 Georg Ledermann, released under the MIT License

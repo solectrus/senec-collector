@@ -112,7 +112,7 @@ GEM
       lint_roller (~> 1.1)
       rubocop (~> 1.92)
     ruby-progressbar (1.13.0)
-    senec (0.24.0)
+    senec (0.25.0)
       faraday
       faraday-net_http_persistent
       faraday-request-timer
@@ -149,7 +149,7 @@ DEPENDENCIES
   rubocop-performance
   rubocop-rake
   rubocop-rspec
-  senec
+  senec (>= 0.25.0)
   simplecov
   vcr
   webmock

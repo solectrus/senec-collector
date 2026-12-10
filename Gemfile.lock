@@ -18,7 +18,7 @@ GEM
     csv (3.3.7)
     diff-lcs (1.6.2)
     dotenv (3.2.0)
-    faraday (2.15.1)
+    faraday (2.16.0)
       faraday-net_http (>= 2.0, < 3.6)
       json
       logger

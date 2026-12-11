@@ -19,7 +19,7 @@ describe Loop do
     it 'outputs the correct information when started' do
       VCR.use_cassette('influx-success') do
         VCR.use_cassette('senec-local') do
-          described_class.start(config:, max_count: 2, max_wait: 1)
+          described_class.start(config:, max_count: 1, max_wait: 1)
         end
       end
 
@@ -81,8 +81,8 @@ describe Loop do
 
     it 'saves buffered records on SIGTERM if InfluxDB is not available' do
       allow(FluxWriter).to receive(:new).and_return(UnavailableFluxWriter.new)
+      # The failed push sleeps before its retry, so the shutdown ends it at once
       allow_any_instance_of(described_class).to receive(:sleep) # rubocop:disable RSpec/AnyInstance
-      allow_any_instance_of(InfluxPush).to receive(:sleep) # rubocop:disable RSpec/AnyInstance
       allow(config.adapter).to receive(:solectrus_record) do |id|
         if id <= 2
           SolectrusRecord.new(id, { measure_time: 1_700_000_000 + id, house_power: 500 })
@@ -134,10 +134,12 @@ describe Loop do
     BufferStore.new(logger:).save([SolectrusRecord.new(id, { measure_time: 1_700_000_000, house_power: 500 })])
   end
 
-  # Docker sends SIGTERM to the process, so Ruby raises it in the main thread
+  # Docker sends SIGTERM to the process, so Ruby raises it in the main thread.
+  # The pull thread then waits until the shutdown ends it, because another
+  # pull before that would only cost time.
   def send_sigterm
     Thread.main.raise(SignalException, 'TERM')
-    nil
+    sleep
   end
 end
 

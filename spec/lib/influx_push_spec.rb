@@ -195,7 +195,7 @@ describe InfluxPush do
       end
     end
 
-    Timeout.timeout(1) { loop until queue.empty? }
+    Timeout.timeout(1) { sleep 0.01 until queue.empty? }
     queue.close
     thread.join
   end

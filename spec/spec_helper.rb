@@ -1,5 +1,12 @@
 require 'simplecov'
-SimpleCov.start
+SimpleCov.start do
+  # Also count a file that no spec loads
+  cover 'lib/**/*.rb'
+
+  # Only the full suite covers every line, so a local run of a single spec
+  # file must not fail. GitHub Actions sets CI.
+  coverage :line, minimum: 100 if ENV['CI']
+end
 
 require 'bundler/setup'
 Bundler.require

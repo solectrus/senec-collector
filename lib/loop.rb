@@ -31,8 +31,9 @@ class Loop
     # Records are buffered in the queue and pushed as soon as InfluxDB is available.
     wait_for_influx(max_wait)
 
-    pull_thread = Thread.new { pull_loop }
-    push_thread = Thread.new { push_loop }
+    pull_thread = start_thread { pull_loop }
+    push_thread = start_thread { push_loop }
+    abort_on_error(pull_thread, push_thread)
 
     # Wait for the pull thread to finish (will happen if max_count is set)
     pull_thread.join
@@ -43,6 +44,10 @@ class Loop
     # Wait for the push thread to finish (will happen because queue is closed)
     push_thread.join
   rescue SystemExit, SignalException # SignalException covers SIGTERM (docker stop) and SIGINT
+    logger.error 'Exiting...'
+  ensure
+    # Also runs for an error of a thread, which then ends the process, so
+    # Docker restarts it. The records are kept for the next start.
     shutdown(pull_thread, push_thread)
   end
 
@@ -82,6 +87,30 @@ class Loop
     logger.info ''
   end
 
+  # The error of a thread reaches the main thread, which reports it, so a
+  # report by the thread would only double it. The flag is set inside,
+  # because the thread can raise before Thread.new returns.
+  def start_thread
+    Thread.new do
+      Thread.current.report_on_exception = false
+
+      yield
+    end
+  end
+
+  # While the main thread waits for the pull thread, nobody joins the push
+  # thread. Without abort_on_exception an error in it would go unnoticed,
+  # while the pull thread keeps filling the queue.
+  # The flag is set only after both threads are assigned. Otherwise an early
+  # error could end the start before the shutdown knows the other thread.
+  # A thread that has already failed is joined to raise its error.
+  def abort_on_error(*threads)
+    threads.each do |thread|
+      thread.abort_on_exception = true
+      thread.join unless thread.alive?
+    end
+  end
+
   # Push data from queue to InfluxDB
   def push_loop
     influx_push.run
@@ -96,18 +125,27 @@ class Loop
   end
 
   # Threads are nil if the signal arrives while waiting for InfluxDB
+  # A second signal or a thread error waits until the records are saved
   def shutdown(pull_thread, push_thread)
-    logger.error 'Exiting...'
+    Thread.handle_interrupt(Object => :never) do
+      # Stop pulling data from SENEC
+      stop_thread(pull_thread)
 
-    # Stop pulling data from SENEC
-    pull_thread&.exit
+      # Stop pushing data to InfluxDB
+      stop_thread(push_thread)
 
-    # Stop pushing data to InfluxDB
-    push_thread&.exit
-    push_thread&.join
+      # Save the records that could not be pushed
+      save_buffer
+    end
+  end
 
-    # Save the records that could not be pushed
-    save_buffer
+  # Thread#join raises what the thread raised, a SystemExit included. That
+  # has already reached the main thread, so it is ignored here.
+  def stop_thread(thread)
+    thread&.exit
+    thread&.join
+  rescue Exception # rubocop:disable Lint/RescueException
+    nil
   end
 
   def restore_buffer

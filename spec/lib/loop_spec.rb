@@ -66,7 +66,7 @@ describe Loop do
     end
 
     it 'restores buffered records on start' do
-      BufferStore.new(logger:).save([SolectrusRecord.new(42, { measure_time: 1_700_000_000, house_power: 500 })])
+      save_buffered_record(42)
 
       VCR.use_cassette('influx-success') do
         VCR.use_cassette('senec-local') do
@@ -96,6 +96,29 @@ describe Loop do
       expect(BufferStore.new(logger:).load.map(&:id)).to contain_exactly(1, 2)
     end
 
+    it 'ends with the error and keeps the records if the push thread fails' do
+      save_buffered_record(42)
+      allow_any_instance_of(InfluxPush).to receive(:run).and_raise(NoMethodError, 'broken') # rubocop:disable RSpec/AnyInstance
+      allow(config.adapter).to receive(:solectrus_record).and_return(nil)
+
+      VCR.use_cassette('influx-success') do
+        expect { described_class.start(config:, max_wait: 1) }.to raise_error(NoMethodError, 'broken')
+      end
+
+      expect(BufferStore.new(logger:).load.map(&:id)).to eq([42])
+    end
+
+    it 'ends with the error and keeps the records if the pull thread fails' do
+      save_buffered_record(42)
+      allow(FluxWriter).to receive(:new).and_return(UnavailableFluxWriter.new)
+      allow_any_instance_of(SenecPull).to receive(:next).and_raise(NoMethodError, 'broken') # rubocop:disable RSpec/AnyInstance
+
+      # No wait for InfluxDB. The failed push sleeps before its retry, so the shutdown ends it at once.
+      expect { described_class.start(config:, max_wait: 0) }.to raise_error(NoMethodError, 'broken')
+
+      expect(BufferStore.new(logger:).load.map(&:id)).to eq([42])
+    end
+
     it 'handles errors' do
       allow(config.adapter).to receive(:data).and_raise(StandardError)
 
@@ -105,6 +128,10 @@ describe Loop do
 
       expect(logger.error_messages).to include(/Error getting data/)
     end
+  end
+
+  def save_buffered_record(id)
+    BufferStore.new(logger:).save([SolectrusRecord.new(id, { measure_time: 1_700_000_000, house_power: 500 })])
   end
 
   # Docker sends SIGTERM to the process, so Ruby raises it in the main thread

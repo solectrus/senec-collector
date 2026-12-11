@@ -79,6 +79,41 @@ describe InfluxPush do
       end
     end
 
+    context 'when InfluxDB rejects a single record' do
+      let(:writer) { RejectingFluxWriter.new(rejected_id: 1) }
+
+      before do
+        fill_queue
+
+        allow(writer).to receive(:push).and_call_original
+        allow(FluxWriter).to receive(:new).and_return(writer)
+      end
+
+      it 'drops it without another request' do
+        run_influx_push
+
+        expect(writer).to have_received(:push).once
+        expect(logger.error_messages).to eq(['InfluxDB rejected record #1, dropping it: field type conflict'])
+      end
+    end
+
+    context 'when InfluxDB rejects a record and then fails' do
+      before do
+        fill_queue(4)
+
+        allow(FluxWriter).to receive(:new).and_return(RejectingThenFailingFluxWriter.new)
+      end
+
+      it 'keeps the remaining records for one retry' do
+        expect(run_until_retry.map(&:id)).to eq([3, 4])
+        expect(logger.info_messages).to include('Successfully pushed record #1 to InfluxDB')
+        expect(logger.error_messages).to include(
+          /InfluxDB rejected record #2, dropping it/,
+          /Error while pushing 2 records to InfluxDB/,
+        )
+      end
+    end
+
     context 'when InfluxDB recovers' do
       before do
         fill_queue(2)
@@ -212,5 +247,15 @@ class RejectingFluxWriter
     return if records.none? { |record| record.id == @rejected_id }
 
     raise InfluxDB2::InfluxError.new(message: 'field type conflict', code: '422', reference: nil, retry_after: nil)
+  end
+end
+
+# Rejects the batch and record #2, pushes record #1 and fails for the others
+class RejectingThenFailingFluxWriter
+  def push(records)
+    return if records.map(&:id) == [1]
+
+    code = '422' if records.size > 1 || records.first.id == 2
+    raise InfluxDB2::InfluxError.new(message: 'failed', code:, reference: nil, retry_after: nil)
   end
 end

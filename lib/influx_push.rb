@@ -67,9 +67,7 @@ class InfluxPush
 
   # Returns the records that must be pushed again
   def push(records)
-    flux_writer.push(records)
-    logger.info "Successfully pushed #{description(records)} to InfluxDB"
-    log_recovery if @failing_since
+    write(records)
     []
   rescue StandardError => e
     if rejected_by_influx?(e)
@@ -79,18 +77,36 @@ class InfluxPush
     end
   end
 
+  def write(records)
+    flux_writer.push(records)
+    logger.info "Successfully pushed #{description(records)} to InfluxDB"
+    log_recovery if @failing_since
+  end
+
   def rejected_by_influx?(error)
     error.is_a?(InfluxDB2::InfluxError) && REJECTED_CODES.include?(error.code.to_s)
   end
 
-  # Push the records one by one to drop the rejected ones only
+  # Push the records one by one to drop the rejected ones only. Any other
+  # error keeps the remaining records for one retry, so an outage does not
+  # cost a timeout and a retry delay for each record.
   def drop_rejected(records, error)
     if records.one?
-      logger.error "InfluxDB rejected record ##{records.first.id}, dropping it: #{error.message}"
-      []
+      drop(records.first, error)
     else
-      records.flat_map { |record| push([record]) }
+      records.each_with_index do |record, index|
+        write([record])
+      rescue StandardError => e
+        return retry_later(records.drop(index), e) unless rejected_by_influx?(e)
+
+        drop(record, e)
+      end
     end
+    []
+  end
+
+  def drop(record, error)
+    logger.error "InfluxDB rejected record ##{record.id}, dropping it: #{error.message}"
   end
 
   # Keep the records and wait a bit before trying again

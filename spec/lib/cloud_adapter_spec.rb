@@ -121,6 +121,20 @@ describe CloudAdapter do
       expect(solectrus_record.ev_connected).to be(true)
     end
 
+    context 'with senec_system_id' do
+      let(:senec_system_id) { '888888' }
+      let(:mock_systems) do
+        [999_999, 888_888].map { |id| { 'id' => id, 'controlUnitNumber' => id.to_s, 'caseNumber' => '123456' } }
+      end
+
+      it 'uses the given system instead of the first one' do
+        solectrus_record
+
+        expect(mock_connection).to have_received(:dashboard).with(888_888)
+        expect(config.logger.info_messages).to include('Using SENEC_SYSTEM_ID 888888')
+      end
+    end
+
     context 'when senec_request_mode is :minimal (default)' do
       it 'gets current_state' do
         expect(solectrus_record.current_state).to be_nil

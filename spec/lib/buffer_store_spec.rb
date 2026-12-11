@@ -66,6 +66,15 @@ describe BufferStore do
       expect(store.load).to eq([])
     end
 
+    it 'logs an error and returns nothing if the file cannot be read' do
+      store.save(records)
+      # A chmod would not stop root from reading the file
+      allow(File).to receive(:foreach).with(path).and_raise(Errno::EACCES)
+
+      expect(store.load).to eq([])
+      expect(logger.error_messages).to include(/Could not restore buffered records/)
+    end
+
     it 'skips invalid lines' do
       store.save(records)
       File.write(path, "invalid\n", mode: 'a')

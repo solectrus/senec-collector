@@ -26,6 +26,20 @@ describe Loop do
       expect(logger.info_messages).to include(/Got record #1/)
     end
 
+    it 'waits for the queue to be pushed before it ends' do
+      loop = described_class.new(config:, max_count: 1, max_wait: 1)
+      # The push thread ends at once, so the record stays in the queue until
+      # the wait stands in for a push
+      allow_any_instance_of(InfluxPush).to receive(:run) # rubocop:disable RSpec/AnyInstance
+      allow(loop).to receive(:sleep) { loop.queue.clear }
+
+      VCR.use_cassette('influx-success') do
+        VCR.use_cassette('senec-local') { loop.start }
+      end
+
+      expect(logger.info_messages).to include('Waiting for 1 records to be pushed to InfluxDB')
+    end
+
     it 'starts collecting even if InfluxDB is not ready at startup' do
       allow_any_instance_of(FluxWriter).to receive(:ready?).and_return(false) # rubocop:disable RSpec/AnyInstance
       allow_any_instance_of(described_class).to receive(:sleep) # rubocop:disable RSpec/AnyInstance

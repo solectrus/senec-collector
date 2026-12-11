@@ -153,11 +153,9 @@ class Loop
   end
 
   def save_buffer
-    records = influx_push.pending_records
+    records = influx_push.pending_records.dup
     records << queue.pop until queue.empty?
-
-    # Records can be in both places if the thread was killed while waiting to retry
-    buffer_store.save(records.uniq)
+    buffer_store.save(records)
   end
 
   def close_queue

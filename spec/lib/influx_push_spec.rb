@@ -55,10 +55,10 @@ describe InfluxPush do
         allow(FluxWriter).to receive(:new).and_return(FailingFluxWriter.new)
       end
 
-      it 'handles failure during record push' do
-        assert_failure(1) do
-          run_influx_push
-        end
+      it 'keeps the record pending for a retry' do
+        expect(run_until_retry.map(&:id)).to eq([1])
+        expect(logger.error_messages).to include(/Error while pushing record #1 to InfluxDB/)
+        expect(queue).to be_empty
       end
     end
 
@@ -165,6 +165,15 @@ describe InfluxPush do
     thread.join
   end
 
+  # Runs until the first retry delay, then ends the run by closing the queue
+  def run_until_retry
+    pusher = described_class.new(config:, queue:)
+    allow(pusher).to receive(:sleep) { queue.close }
+
+    Timeout.timeout(1) { pusher.run }
+    pusher.pending_records
+  end
+
   def assert_success(*descriptions)
     yield
 
@@ -173,12 +182,6 @@ describe InfluxPush do
     end
 
     expect(queue.length).to eq(0)
-  end
-
-  def assert_failure(num_records, &)
-    expect(&).to raise_error(Timeout::Error)
-    expect(logger.error_messages).to include(/Error while pushing record #1 to InfluxDB/)
-    expect(queue.length).to eq(num_records)
   end
 end
 

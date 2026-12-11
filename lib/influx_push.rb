@@ -17,6 +17,7 @@ class InfluxPush
     @config = config
     @queue = queue
     @flux_writer = FluxWriter.new(config)
+    @pending = []
   end
 
   attr_reader :config, :queue, :flux_writer
@@ -30,21 +31,22 @@ class InfluxPush
     @failing_since = Time.now
   end
 
-  # Records taken from the queue, but not pushed yet.
-  # They are lost if the thread is killed during a push, so the caller must save them.
+  # Records taken from the queue, but not pushed yet. A record is either
+  # in the queue or pending, never in both. The pending records are lost if
+  # the thread is killed, so the caller must save them.
   def pending_records
-    @pending.to_a
+    @pending
   end
 
   def run
     until queue.closed?
       # Defer Thread#exit until the next blocking call (waiting for the queue),
-      # so records taken from the queue are always tracked as pending
-      Thread.handle_interrupt(Object => :on_blocking) { @pending = next_batch }
+      # so records taken from the queue are always tracked as pending.
+      # Records that failed are pushed again before any newer ones.
+      Thread.handle_interrupt(Object => :on_blocking) { @pending = next_batch } if @pending.empty?
 
       # Push (unless queue has been closed)
-      push(@pending) if @pending.any?
-      @pending = []
+      @pending = push(@pending) if @pending.any?
     end
   end
 
@@ -63,10 +65,12 @@ class InfluxPush
     records
   end
 
+  # Returns the records that must be pushed again
   def push(records)
     flux_writer.push(records)
     logger.info "Successfully pushed #{description(records)} to InfluxDB"
     log_recovery if @failing_since
+    []
   rescue StandardError => e
     if rejected_by_influx?(e)
       drop_rejected(records, e)
@@ -83,21 +87,17 @@ class InfluxPush
   def drop_rejected(records, error)
     if records.one?
       logger.error "InfluxDB rejected record ##{records.first.id}, dropping it: #{error.message}"
+      []
     else
-      records.each { |record| push([record]) }
+      records.flat_map { |record| push([record]) }
     end
   end
 
+  # Keep the records and wait a bit before trying again
   def retry_later(records, error)
     report_outage(records, error)
-
-    return if queue.closed?
-
-    # Put the records back into the queue
-    records.each { |record| queue << record }
-
-    # Wait a bit before trying again
     sleep(5)
+    records
   end
 
   def description(records)
@@ -108,7 +108,7 @@ class InfluxPush
   # so a glance at the end of the log shows that collecting goes on while InfluxDB is unreachable.
   def report_outage(records, error)
     if @failing_since
-      # The records are not back in the queue yet
+      # The pending records are not in the queue
       logger.error "InfluxDB unreachable for #{outage_duration} (#{error.message}) - " \
                    "#{queue.size + records.size} records buffered, collecting continues"
     else

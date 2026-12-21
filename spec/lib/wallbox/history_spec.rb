@@ -9,6 +9,7 @@ describe Wallbox::History do
                influx_token: 'token', influx_org: 'org', influx_bucket: 'bucket', influx_measurement: 'My SENEC',)
   end
   let(:query_url) { 'https://influx.local/api/v2/query?org=org' }
+  let(:write_url) { 'https://influx.local/api/v2/write?bucket=bucket&org=org&precision=ns' }
 
   before { allow(Kernel).to receive(:sleep) }
 
@@ -89,6 +90,43 @@ describe Wallbox::History do
       history.samples(0, 60, balance: false)
 
       expect(request.with { !it.body.include?('inverter_power') }).to have_been_requested
+    end
+  end
+
+  describe '#samples with SENEC_IGNORE' do
+    before { config.senec_ignore = [:wallbox_charge_power] }
+
+    it 'leaves out samples without a wallbox power' do
+      stub_query(
+        '2024-01-10T12:00:00Z,0,wallbox_charge_power',
+        '2024-01-10T12:00:00Z,300,house_power',
+        '2024-01-10T12:00:05Z,310,house_power',
+      )
+
+      expect(history.samples(0, 60, balance: false).map(&:house)).to eq([300])
+    end
+  end
+
+  describe '#write' do
+    it 'writes only the corrected fields, as integers' do
+      request = stub_request(:post, write_url).to_return(status: 204)
+      history.write([[1, 4368, 532], [2, nil, 310], [3, nil, nil]])
+
+      expect(request.with(body: <<~LINES.chomp)).to have_been_requested
+        My\\ SENEC wallbox_charge_power_corrected=4368i,house_power_corrected=532i 1
+        My\\ SENEC house_power_corrected=310i 2
+      LINES
+    end
+  end
+
+  describe '#write with SENEC_IGNORE' do
+    before { config.senec_ignore = [:house_power_corrected] }
+
+    it 'leaves out the ignored field' do
+      request = stub_request(:post, write_url).to_return(status: 204)
+      history.write([[1, 4368, 532]])
+
+      expect(request.with(body: 'My\\ SENEC wallbox_charge_power_corrected=4368i 1')).to have_been_requested
     end
   end
 

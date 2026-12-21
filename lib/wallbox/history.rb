@@ -7,15 +7,17 @@ require 'wallbox/sample'
 require 'wallbox_correction'
 
 module Wallbox
-  # The data of the collector in InfluxDB. Only reads.
+  # The data of the collector in InfluxDB. Writes only the corrected fields.
   class History
     class Error < StandardError; end
 
     POWER_FIELDS = %w[wallbox_charge_power house_power].freeze
     BALANCE_FIELDS = %w[inverter_power grid_power_plus grid_power_minus bat_power_plus bat_power_minus].freeze
+    CORRECTED_FIELDS = %w[wallbox_charge_power_corrected house_power_corrected].freeze
 
     COLUMNS = %w[_time _field _value].freeze
 
+    BATCH_SIZE = 5000
     MAX_ATTEMPTS = 5
     TIMEOUT = 120
 
@@ -61,12 +63,29 @@ module Wallbox
           |> filter(fn: (r) => #{any_field(fields)})
       FLUX
 
-      records.sort.map { |time, values| sample(time, values) }
+      records.sort.filter_map { |time, values| sample(time, values) }
+    end
+
+    # points: [[time in ns, wallbox, house], ...], a value can be nil. Returns the
+    # number of written points.
+    def write(points)
+      lines = points.filter_map { line(*it) }
+      lines.each_slice(BATCH_SIZE) do |batch|
+        with_retry do
+          write_api.write(data: batch.join("\n"), bucket: @config.influx_bucket, org: @config.influx_org,
+                          precision: InfluxDB2::WritePrecision::NANOSECOND,)
+        end
+      end
+      lines.size
     end
 
     private
 
+    # If the collector ignores the wallbox power, nobody knows if a car charges
+    # in a sample without it, so the result is nil
     def sample(time, values)
+      return if values['wallbox_charge_power'].nil? && @config.excludes?(:wallbox_charge_power)
+
       Sample.new(time:, wallbox: values['wallbox_charge_power'], house: values['house_power'], balance: balance(values))
     end
 
@@ -76,6 +95,17 @@ module Wallbox
       fields = values.slice(*BALANCE_FIELDS)
       WallboxCorrection.balance(**fields.transform_keys(&:to_sym)) if fields.size == BALANCE_FIELDS.size
     end
+
+    # The collector writes integers. InfluxDB rejects a field with two types.
+    # Like the collector, this leaves out the fields in SENEC_IGNORE.
+    def line(time, *values)
+      fields = CORRECTED_FIELDS.zip(values).filter_map do |field, value|
+        "#{field}=#{value}i" if value && !@config.excludes?(field.to_sym)
+      end
+      "#{measurement} #{fields.join(',')} #{time}" if fields.any?
+    end
+
+    def measurement = @config.influx_measurement.gsub(/[, ]/) { "\\#{it}" }
 
     def source(from, to)
       <<~FLUX.chomp
@@ -166,5 +196,6 @@ module Wallbox
     end
 
     def query_api = @query_api ||= client.create_query_api
+    def write_api = @write_api ||= client.create_write_api
   end
 end

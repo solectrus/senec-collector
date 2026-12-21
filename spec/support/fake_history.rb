@@ -13,7 +13,10 @@ class FakeHistory
 
   def initialize(samples)
     @all = samples
+    @written = []
   end
+
+  attr_reader :written
 
   def first_date = @all.any? ? Time.at(@all.first.seconds).to_date : nil
 
@@ -25,5 +28,11 @@ class FakeHistory
   def charges(from, to)
     samples(from, to).select(&:charging?).map(&:seconds)
                      .slice_when { |a, b| b - a > Wallbox::MAX_GAP }.map { it.values_at(0, -1) }
+  end
+
+  def write(points)
+    points = points.reject { |_, *values| values.none? }
+    @written.concat(points)
+    points.size
   end
 end

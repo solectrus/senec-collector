@@ -1,4 +1,5 @@
 require 'optparse'
+require 'wallbox/backfill_command'
 require 'wallbox/curve_command'
 require 'wallbox/history'
 require 'wallbox/period'
@@ -10,6 +11,7 @@ module Wallbox
     BANNER = <<~TEXT.freeze
       Commands:
           wallbox:curve                    Suggest a value for SENEC_WALLBOX_POWER_FACTORS, writes nothing
+          wallbox:backfill                 Calculate the corrected fields for the past, writes only with --write
 
       Options:
     TEXT
@@ -23,9 +25,11 @@ module Wallbox
     # Returns the exit status
     def run(arguments)
       command, *rest = arguments
-      raise UsageError, "Unknown command: #{command}" unless command == 'wallbox:curve'
-
-      curve(parse(rest))
+      case command
+      when 'wallbox:curve' then curve(parse(rest))
+      when 'wallbox:backfill' then backfill(parse(rest))
+      else raise UsageError, "Unknown command: #{command}"
+      end
       0
     rescue UsageError, OptionParser::ParseError => e
       fail_with("#{e.message}\n\n#{parser.help}")
@@ -43,11 +47,25 @@ module Wallbox
     end
 
     def curve(options)
+      raise UsageError, '--write works only with wallbox:backfill' if options[:write]
+
       CurveCommand.new(history:, period: period(options), logger: config.logger).run
     end
 
+    def backfill(options)
+      raise UsageError, 'SENEC_WALLBOX_POWER_FACTORS is missing' unless config.wallbox_curve
+
+      BackfillCommand.new(
+        history:,
+        period: period(options),
+        curve: config.wallbox_curve,
+        logger: config.logger,
+        write: options[:write],
+      ).run
+    end
+
     def history = @history ||= History.new(config)
-    def period(options) = Period.new(history:, **options)
+    def period(options) = Period.new(history:, **options.slice(:from, :to))
 
     def parse(arguments)
       options = {}
@@ -61,6 +79,7 @@ module Wallbox
       OptionParser.new(BANNER) do |parser|
         parser.on('--from DATE', 'First day, for example 2024-01-31 (default: first day with data)') { date(it) }
         parser.on('--to DATE', 'Last day (default: today)') { date(it) }
+        parser.on('--write', 'Write to InfluxDB (only wallbox:backfill)')
       end
     end
 

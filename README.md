@@ -98,15 +98,36 @@ Without charges from the past, you can calculate a factor at the end of a charge
 2. Subtract the second result from the first result. The difference is the active power.
 3. Divide the active power by the `wallbox_charge_power` before the end.
 
+### Correct the past
+
+The collector writes the two corrected fields only for new data. The command `wallbox:backfill` calculates them for the past. It uses the value of `SENEC_WALLBOX_POWER_FACTORS`.
+
+1. Make a backup of InfluxDB.
+2. Start the command without `--write`. It shows the energy per year before and after the correction, and writes nothing:
+
+   ```bash
+   docker compose run --rm senec-collector wallbox:backfill
+   ```
+
+3. If the result is correct, write the fields:
+
+   ```bash
+   docker compose run --rm senec-collector wallbox:backfill --write
+   ```
+
+The command never changes the original fields. You can repeat it, for example with a better curve. It then overwrites the corrected fields. If the power of the wallbox or a field for the total consumption is missing during a charge, the command does not write the corrected fields. The column `incomplete` shows the number of these samples. If `SENEC_IGNORE` contains `wallbox_charge_power`, the command skips all samples without this field, because it cannot know if the car charges. If the command stops, it shows the day to continue from. To process only some days, add `--from 2024-01-31` or `--to 2024-12-31`.
+
+Until about the beginning of 2022, SENEC limited the power of the wallbox to the total consumption. The command finds these values. It then uses the consumption of the house before and after the charge.
+
 ### Access to InfluxDB
 
-The command reads from InfluxDB, but the collector itself only writes. If the command stops with status 401, 403 or 404, the token cannot read. If the collector writes to a different service, for example the Ingest service of SOLECTRUS, the command needs the address of InfluxDB. You can set other values for one command:
+Both commands read from InfluxDB, but the collector itself only writes. If a command stops with status 401, 403 or 404, the token cannot read. If the collector writes to a different service, for example the Ingest service of SOLECTRUS, the commands need the address of InfluxDB. You can set other values for one command:
 
 ```bash
 docker compose run --rm -e INFLUX_HOST=influxdb.example.com -e INFLUX_TOKEN=my-token senec-collector wallbox:curve
 ```
 
-`wallbox:curve` needs a token that can read.
+`wallbox:curve` needs a token that can read. `wallbox:backfill --write` needs a token that can read and write.
 
 ## License
 

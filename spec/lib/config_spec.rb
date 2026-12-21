@@ -233,6 +233,37 @@ describe Config do
       end
     end
 
+    context 'when senec_wallbox_power_factors is missing' do
+      it 'has no wallbox_curve' do
+        expect(described_class.new(**valid_local_options).wallbox_curve).to be_nil
+        expect(described_class.new(**valid_local_options, senec_wallbox_power_factors: '').wallbox_curve).to be_nil
+      end
+    end
+
+    context 'when senec_wallbox_power_factors is valid' do
+      subject(:config) { described_class.new(**valid_local_options, senec_wallbox_power_factors: '5600:0.78,12000:1') }
+
+      it 'has a wallbox_curve' do
+        expect(config.wallbox_curve.active_power(12_000)).to eq(12_000)
+      end
+    end
+
+    context 'when senec_wallbox_power_factors is invalid' do
+      it 'fails' do
+        expect do
+          described_class.new(**valid_local_options, senec_wallbox_power_factors: 'foo')
+        end.to raise_error(Exception, /SENEC_WALLBOX_POWER_FACTORS is invalid: expected format/)
+      end
+    end
+
+    context 'when senec_wallbox_power_factors is used with the cloud adapter' do
+      it 'fails' do
+        expect do
+          described_class.new(**valid_cloud_options, senec_wallbox_power_factors: '5600:0.78')
+        end.to raise_error(Exception, /SENEC_WALLBOX_POWER_FACTORS requires SENEC_ADAPTER=local/)
+      end
+    end
+
     context 'when senec_request_mode is invalid' do
       it 'fails with invalid value' do
         expect do

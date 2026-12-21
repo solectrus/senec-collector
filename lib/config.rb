@@ -2,6 +2,7 @@ require 'local_adapter'
 require 'cloud_adapter'
 require 'blank'
 require 'null_logger'
+require 'power_factor_curve'
 
 KEYS = %i[
   senec_adapter
@@ -15,6 +16,7 @@ KEYS = %i[
   senec_system_id
   senec_ignore
   senec_request_mode
+  senec_wallbox_power_factors
   influx_schema
   influx_host
   influx_port
@@ -100,6 +102,7 @@ Config =
       validate_senec_interval!
       validate_senec_ignore!
       validate_senec_request_mode!
+      validate_senec_wallbox_power_factors!
     end
 
     def influx_url
@@ -118,6 +121,13 @@ Config =
         when :cloud
           CloudAdapter.new(config: self)
         end
+    end
+
+    # nil if the wallbox power must not be corrected
+    def wallbox_curve
+      return unless senec_wallbox_power_factors
+
+      @wallbox_curve ||= PowerFactorCurve.parse(senec_wallbox_power_factors)
     end
 
     def excludes?(key)
@@ -173,6 +183,18 @@ Config =
     def validate_senec_request_mode!
       %i[minimal full].include?(senec_request_mode) ||
         throw("SENEC_REQUEST_MODE is invalid: #{senec_request_mode}")
+    end
+
+    def validate_senec_wallbox_power_factors!
+      return unless senec_wallbox_power_factors
+
+      senec_adapter == :local || throw('SENEC_WALLBOX_POWER_FACTORS requires SENEC_ADAPTER=local')
+
+      begin
+        wallbox_curve
+      rescue ArgumentError => e
+        throw("SENEC_WALLBOX_POWER_FACTORS is invalid: #{e.message}")
+      end
     end
 
     def validate_influx_settings!

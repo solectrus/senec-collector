@@ -49,6 +49,43 @@ With the local adapter (`SENEC_ADAPTER=local`), the collector also reads the gri
 
 The SENEC cloud does not give these values. If you do not want them, add the four fields to `SENEC_IGNORE`. If all four are ignored, the collector does not ask the SENEC device for the grid meter.
 
+## Wallbox power
+
+SENEC gives only the apparent power of the wallbox, not the active power. Apparent power is voltage multiplied by current. Active power is the part that charges the car and that the electricity meter counts. The collector writes the value from SENEC to `wallbox_charge_power`. This applies to the local adapter and to the SENEC cloud.
+
+The difference depends on the car and on the charging current. It is usually largest at a low current. In one installation, the value was 28% too high at 8 A per phase and correct at 22 kW.
+
+The SENEC app has the same error. It adds up the apparent power and shows the result as charged energy in kWh. Thus, the app and the collector show almost the same value, but both values can be too high.
+
+If `wallbox_charge_power` is too high, `house_power` is too low during the charge and can be 0. The values for the power grid (`grid_power_plus` and `grid_power_minus`) are not affected.
+
+If you need the exact active power, install a separate meter in the supply line of the wallbox.
+
+### Estimate the active power
+
+With the local adapter, the collector can estimate the active power. Set `SENEC_WALLBOX_POWER_FACTORS` to a list of points. Each point has an apparent power in VA and a power factor (active power divided by apparent power):
+
+```bash
+SENEC_WALLBOX_POWER_FACTORS=4900:0.37,5200:0.48,5450:0.58,5550:0.77,5600:0.78,6000:0.89,6900:0.93,8200:0.89,10000:0.93,12000:1.00
+```
+
+The collector interpolates between two points. Below the first point and above the last point, it uses the factor of the nearest point. The points in this example come from one installation with a Renault Zoe. Another car has other factors.
+
+The collector then writes two more fields. The original fields do not change:
+
+- `wallbox_charge_power_corrected`: The estimated active power of the wallbox in W. It is never higher than the total consumption of house and wallbox.
+- `house_power_corrected`: The total consumption minus the estimated active power of the wallbox, in W. If the car does not charge, this field is equal to `house_power`.
+
+To find the factor for a charging current, look at the end of a charge:
+
+1. Calculate the total consumption immediately before and after the end: `inverter_power + grid_power_plus - grid_power_minus + bat_power_minus - bat_power_plus`.
+2. Subtract the second result from the first result. The difference is the active power.
+3. Divide the active power by the `wallbox_charge_power` before the end.
+
+The collector does not know which car charges. If a different car charges, the estimate can be wrong.
+
+When the battery of the car is almost full, the active power decreases much more than the apparent power. In this example, the four points below 5600 VA describe this part of the charge. Without such points, the estimate is too high at the end of a full charge.
+
 ## License
 
 Copyright (c) 2020-2026 Georg Ledermann, released under the MIT License

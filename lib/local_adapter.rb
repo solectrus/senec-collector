@@ -1,4 +1,5 @@
 require 'solectrus_record'
+require 'wallbox_correction'
 require 'forwardable'
 
 class LocalAdapter
@@ -22,6 +23,7 @@ class LocalAdapter
     @config = config
 
     logger.info "Pulling from your local SENEC at #{config.senec_url} every #{config.senec_interval} seconds"
+    logger.info 'Correcting wallbox and house power (SENEC_WALLBOX_POWER_FACTORS)' if config.wallbox_curve
   end
 
   attr_reader :config
@@ -130,6 +132,7 @@ class LocalAdapter
       application_version:,
       response_duration:,
       **grid_fields,
+      **corrected_fields,
     }
   end
 
@@ -169,6 +172,21 @@ class LocalAdapter
       grid_voltage_l3: voltages[2],
       grid_frequency: data.grid_frequency,
     }.compact
+  end
+
+  # Two more fields, the original ones do not change
+  def corrected_fields
+    return {} unless config.wallbox_curve
+
+    wallbox, house = WallboxCorrection.new(config.wallbox_curve)
+                                      .call(wallbox: wallbox_charge_power, house: house_power, balance: power_balance)
+
+    { wallbox_charge_power_corrected: wallbox, house_power_corrected: house }
+  end
+
+  # Total consumption of house and wallbox
+  def power_balance
+    WallboxCorrection.balance(inverter_power:, grid_power_plus:, grid_power_minus:, bat_power_plus:, bat_power_minus:)
   end
 
   def success_message(record)

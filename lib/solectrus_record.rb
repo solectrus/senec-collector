@@ -41,6 +41,8 @@ class SolectrusRecord
     grid_voltage_l2
     grid_voltage_l3
     grid_frequency
+    wallbox_charge_power_corrected
+    house_power_corrected
   ].freeze
 
   KEYS.each do |method|

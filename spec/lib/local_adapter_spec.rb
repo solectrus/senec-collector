@@ -176,5 +176,73 @@ describe LocalAdapter do
         expect(Senec::Local::Request).to have_received(:new).with(hash_including(body: Senec::Local::BASIC_REQUEST))
       end
     end
+
+    it 'does not contain corrected fields by default' do
+      expect(solectrus_record.to_hash.keys).not_to include(:wallbox_charge_power_corrected, :house_power_corrected)
+    end
+
+    context 'with senec_wallbox_power_factors' do
+      let(:config) do
+        Config.from_env(senec_adapter: :local, senec_wallbox_power_factors: '5600:0.78,6000:0.89,12000:1.00')
+      end
+
+      def stub_senec(**values)
+        values.each do |method, value|
+          allow_any_instance_of(Senec::Local::Request).to receive(method).and_return(value) # rubocop:disable RSpec/AnyInstance
+        end
+      end
+
+      it 'logs the correction' do
+        adapter
+
+        expect(logger.info_messages).to include(/Correcting wallbox and house power/)
+      end
+
+      it 'copies the original values if the car does not charge' do
+        expect(solectrus_record.house_power).to be_positive
+        expect(solectrus_record.to_hash).to include(
+          wallbox_charge_power_corrected: 0, house_power_corrected: solectrus_record.house_power,
+        )
+      end
+
+      # Real values from 2022-03-14, the house used 527 W after the charge
+      it 'corrects both values during a charge' do
+        stub_senec(inverter_power: 3277.0, grid_power: 1606.0, bat_power: 0.0,
+                   wallbox_charge_power: [5581.0, 0.0, 0.0, 0.0], house_power: 0.0,)
+
+        expect(solectrus_record.to_hash).to include(
+          wallbox_charge_power: 5581, house_power: 0,
+          wallbox_charge_power_corrected: 4353, house_power_corrected: 530,
+        )
+      end
+
+      it 'takes export and charging of the battery into account' do
+        stub_senec(inverter_power: 9000.0, grid_power: -2000.0, bat_power: 1500.0,
+                   wallbox_charge_power: [5600.0, 0.0, 0.0, 0.0], house_power: 0.0,)
+
+        expect(solectrus_record.to_hash).to include(wallbox_charge_power_corrected: 4368, house_power_corrected: 1132)
+      end
+
+      it 'takes discharging of the battery into account' do
+        stub_senec(inverter_power: 0.0, grid_power: 3000.0, bat_power: -2000.0,
+                   wallbox_charge_power: [5600.0, 0.0, 0.0, 0.0], house_power: 0.0,)
+
+        expect(solectrus_record.to_hash).to include(wallbox_charge_power_corrected: 4368, house_power_corrected: 632)
+      end
+
+      it 'limits the wallbox to the available power' do
+        stub_senec(inverter_power: 3000.0, grid_power: 0.0, bat_power: 0.0,
+                   wallbox_charge_power: [5200.0, 0.0, 0.0, 0.0], house_power: 0.0,)
+
+        expect(solectrus_record.to_hash).to include(wallbox_charge_power_corrected: 3000, house_power_corrected: 0)
+      end
+
+      it 'is never negative if the values do not match each other' do
+        stub_senec(inverter_power: 0.0, grid_power: -50.0, bat_power: 0.0,
+                   wallbox_charge_power: [5600.0, 0.0, 0.0, 0.0], house_power: 0.0,)
+
+        expect(solectrus_record.to_hash).to include(wallbox_charge_power_corrected: 0, house_power_corrected: 0)
+      end
+    end
   end
 end

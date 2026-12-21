@@ -76,15 +76,37 @@ The collector then writes two more fields. The original fields do not change:
 - `wallbox_charge_power_corrected`: The estimated active power of the wallbox in W. It is never higher than the total consumption of house and wallbox.
 - `house_power_corrected`: The total consumption minus the estimated active power of the wallbox, in W. If the car does not charge, this field is equal to `house_power`.
 
-To find the factor for a charging current, look at the end of a charge:
+The collector does not know which car charges. If a different car charges, the estimate can be wrong.
+
+When the battery of the car is almost full, the active power decreases much more than the apparent power. In this example, the four points below 5600 VA describe this part of the charge. Without such points, the estimate is too high at the end of a full charge.
+
+### Find the power factors
+
+If InfluxDB contains charges from the past, the command `wallbox:curve` suggests a value for `SENEC_WALLBOX_POWER_FACTORS`:
+
+```bash
+docker compose run --rm senec-collector wallbox:curve
+```
+
+The command compares the power of the wallbox with the total consumption before, during and after each charge. It only reads from InfluxDB. It does not send requests to the SENEC device, so the collector can continue to run.
+
+With fewer than 100 charges, the result is a rough estimate. If you changed the car, use only the charges of the new car. For example, add `--from 2024-01-31`.
+
+Without charges from the past, you can calculate a factor at the end of a charge:
 
 1. Calculate the total consumption immediately before and after the end: `inverter_power + grid_power_plus - grid_power_minus + bat_power_minus - bat_power_plus`.
 2. Subtract the second result from the first result. The difference is the active power.
 3. Divide the active power by the `wallbox_charge_power` before the end.
 
-The collector does not know which car charges. If a different car charges, the estimate can be wrong.
+### Access to InfluxDB
 
-When the battery of the car is almost full, the active power decreases much more than the apparent power. In this example, the four points below 5600 VA describe this part of the charge. Without such points, the estimate is too high at the end of a full charge.
+The command reads from InfluxDB, but the collector itself only writes. If the command stops with status 401, 403 or 404, the token cannot read. If the collector writes to a different service, for example the Ingest service of SOLECTRUS, the command needs the address of InfluxDB. You can set other values for one command:
+
+```bash
+docker compose run --rm -e INFLUX_HOST=influxdb.example.com -e INFLUX_TOKEN=my-token senec-collector wallbox:curve
+```
+
+`wallbox:curve` needs a token that can read.
 
 ## License
 

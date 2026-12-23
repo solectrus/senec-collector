@@ -66,7 +66,7 @@ If you need the exact active power, install a separate meter in the supply line 
 With the local adapter, the collector can estimate the active power. Set `SENEC_WALLBOX_POWER_FACTORS` to a list of points. Each point has an apparent power in VA and a power factor (active power divided by apparent power):
 
 ```bash
-SENEC_WALLBOX_POWER_FACTORS=4900:0.37,5200:0.48,5450:0.58,5550:0.77,5600:0.78,6000:0.89,6900:0.93,8200:0.89,10000:0.93,12000:1.00
+SENEC_WALLBOX_POWER_FACTORS=4900:0.37,5200:0.48,5450:0.58,5500:0.77,5600:0.78,6000:0.89,6900:0.93,8200:0.89,10000:0.93,12000:1.00
 ```
 
 The collector interpolates between two points. Below the first point and above the last point, it uses the factor of the nearest point. The points in this example come from one installation with a Renault Zoe. Another car has other factors.

@@ -112,7 +112,7 @@ GEM
       lint_roller (~> 1.1)
       rubocop (~> 1.92)
     ruby-progressbar (1.13.0)
-    senec (0.25.1)
+    senec (0.26.0)
       faraday
       faraday-net_http_persistent
       faraday-request-timer

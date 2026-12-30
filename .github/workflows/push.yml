@@ -9,6 +9,12 @@ on:
       - develop
     tags:
       - v*
+    # Not for pull requests: They require the "test" check, which would stay
+    # pending forever if the workflow did not start.
+    paths-ignore:
+      - '**.md'
+      - .env.example
+      - LICENSE
   pull_request:
     branches:
       - develop
@@ -45,8 +51,9 @@ jobs:
           token: ${{secrets.QLTY_COVERAGE_TOKEN}}
           files: coverage/.resultset.json
 
+  # Runs in parallel to the tests to save time. It pushes untagged digests only,
+  # nothing is published until "merge" tags them.
   build:
-    needs: test
     if: ${{ github.triggering_actor != 'dependabot[bot]' }}
 
     strategy:
@@ -61,6 +68,7 @@ jobs:
             runner: ubuntu-24.04-arm
 
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
 
     permissions:
       contents: read
@@ -135,7 +143,8 @@ jobs:
 
   merge:
     runs-on: ubuntu-24.04
-    needs: build
+    timeout-minutes: 5
+    needs: [test, build]
 
     permissions:
       packages: write

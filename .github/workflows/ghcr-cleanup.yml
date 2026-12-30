@@ -2,8 +2,8 @@ name: GHCR Cleanup
 
 on:
   schedule:
-    - cron: "0 4 * * *"
-      timezone: "Europe/Berlin"
+    - cron: '0 4 * * 0'
+      timezone: 'Europe/Berlin'
   workflow_dispatch:
 
 concurrency:
@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   cleanup:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
 
     permissions:
@@ -25,3 +25,6 @@ jobs:
           package: senec-collector
           delete-untagged: true
           delete-partial-images: true
+          # Untagged digests from a CI run in flight are not garbage yet -
+          # the publish job still needs them to build the manifest list.
+          older-than: '1 day'

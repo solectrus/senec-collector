@@ -131,4 +131,4 @@ docker compose run --rm -e INFLUX_HOST=influxdb.example.com -e INFLUX_TOKEN=my-t
 
 ## License
 
-Copyright (c) 2020-2026 Georg Ledermann, released under the MIT License
+Copyright (c) 2020-2027 Georg Ledermann, released under the MIT License

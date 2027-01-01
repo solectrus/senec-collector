@@ -17,7 +17,7 @@ logger.info 'SENEC collector for SOLECTRUS, ' \
        "Version #{AppVersion.current || '<unknown>'}, " \
        "built at #{ENV.fetch('BUILDTIME', '<unknown>')}"
 logger.info 'https://github.com/solectrus/senec-collector'
-logger.info 'Copyright (c) 2020-2026 Georg Ledermann, released under the MIT License'
+logger.info 'Copyright (c) 2020-2027 Georg Ledermann, released under the MIT License'
 logger.info "\n"
 
 config = Config.from_env
